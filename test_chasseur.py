@@ -47,8 +47,8 @@ for nom, contenu in FICHIERS.items():
 def empreinte():
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in TEST.rglob("*") if p.is_file()}
 
-def lancer(cible, depuis):
-    return subprocess.run([sys.executable, ICI / "chasseur.py", cible], cwd=depuis, capture_output=True, text=True)
+def lancer(cible, depuis, *options):
+    return subprocess.run([sys.executable, ICI / "chasseur.py", cible, *options], cwd=depuis, capture_output=True, text=True)
 
 avant = empreinte()
 r = lancer(TEST, ICI)
@@ -63,6 +63,15 @@ assert not [s for s in SECRETS if s in sorties], "un secret apparaît en entier"
 assert empreinte() == avant, "le dossier analysé a été modifié"
 assert lancer(".", TEST).returncode != 0 and empreinte() == avant, "doit refuser d'écrire dans le dossier analysé"
 print(f"OK : {len(ATTENDU)} secrets attendus, aucun faux positif, aucun secret en clair, dossier intact.")
+
+# Mode CI : échec s'il y a un secret, succès sur un dossier propre.
+PROPRE = ICI / "mini-test-propre"
+PROPRE.mkdir(exist_ok=True)
+(PROPRE / "lisezmoi.txt").write_text("Rien à signaler.\n", encoding="utf-8")
+assert lancer(PROPRE, ICI, "--ci").returncode == 0, "--ci doit réussir sur un dossier propre"
+assert lancer(TEST, ICI, "--ci").returncode == 1, "--ci doit échouer quand un secret est trouvé"
+assert lancer(TEST, ICI, "--autre").stderr.startswith("Usage"), "option inconnue refusée"
+print("OK : --ci sort en 1 avec des secrets, en 0 sans.")
 
 # Aucun échange réseau : strace enregistre tous les appels système réseau du programme et de ses enfants.
 def appels_reseau(*commande):
