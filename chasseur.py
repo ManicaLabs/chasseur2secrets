@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Repère les secrets d'un dossier AVANT de l'ouvrir à un agent IA : python3 chasseur.py <dossier>. Écrit secrets.json et rapport.html dans le dossier courant. Ne modifie jamais le dossier analysé."""
+"""Repère les secrets d'un dossier AVANT de l'ouvrir à un agent IA : python3 chasseur.py <dossier> [--ci]
+--ci : code de sortie 1 si un secret est trouvé. Écrit secrets.json et rapport.html dans le dossier courant. Ne modifie jamais le dossier analysé."""
 import base64, bisect, html, json, os, re, sys
 from pathlib import Path
 
-IGNORES = {".git", "node_modules", "vendor"}
-CODE = set(".py .js .jsx .ts .tsx .php .java .rb .go .cs .c .cpp .rs .swift .kt".split())
+IGNORES = {".git", "node_modules", "vendor"}; CODE = set(".py .js .jsx .ts .tsx .php .java .rb .go .cs .c .cpp .rs .swift .kt".split())
 ORDRE = ["critique", "haute", "moyenne"]
 CHANGER = "Changer ce mot de passe, le retirer du fichier et le ranger dans un gestionnaire de mots de passe."
 TYPES = {  # type : (gravité, quoi faire)
@@ -123,7 +123,7 @@ section{{border-left:.6em solid;padding:.3em 1em;margin:1.2em 0;background:#f4f4
 (l'historique .git peut encore contenir d'anciens secrets). Fichiers non lus : {len(non_lus)}.</p><ul>{sautes}</ul></html>"""
 def main():
     sys.stdout.reconfigure(errors="replace")
-    if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]): sys.exit("Usage : python3 chasseur.py <dossier>")
+    if sys.argv[2:] not in ([], ["--ci"]) or len(sys.argv) < 2 or not os.path.isdir(sys.argv[1]): sys.exit("Usage : python3 chasseur.py <dossier> [--ci]")
     racine, ici = Path(sys.argv[1]).resolve(), Path.cwd().resolve()
     if racine == ici or racine in ici.parents: sys.exit("Refusé : les rapports seraient écrits dans le dossier analysé. Lancez la commande depuis un autre dossier.")
     res, lus, non_lus = [], 0, []
@@ -143,8 +143,8 @@ def main():
     res.sort(key=lambda r: (ORDRE.index(TYPES[r[2]][0]), r[0], r[1]))
     liste = [{"fichier": f, "ligne": n, "type": t, "gravite": TYPES[t][0]} for f, n, t, _ in res]
     ecrire = lambda nom, contenu: Path(nom).write_text(contenu, encoding="utf-8", errors="backslashreplace")
-    ecrire("secrets.json", json.dumps(liste, ensure_ascii=False, indent=2))
-    ecrire("rapport.html", page(racine.name, res, lus, non_lus))
+    ecrire("secrets.json", json.dumps(liste, ensure_ascii=False, indent=2)); ecrire("rapport.html", page(racine.name, res, lus, non_lus))
     for f, n, t, masque in res: print(f"{TYPES[t][0].upper():9} {f}:{n}  {t}  {masque}")
     print(f"\n{len(res)} secret(s), {lus} fichier(s) lu(s), {len(non_lus)} non lu(s). Voir rapport.html et secrets.json.")
+    if res and "--ci" in sys.argv: sys.exit(1)
 if __name__ == "__main__": main()
